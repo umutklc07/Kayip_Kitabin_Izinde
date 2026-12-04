@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kayıp Kitabın İzinde</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: "Comic Sans MS", "Segoe UI", Arial, sans-serif;
+    background: #2b1d14;
+    user-select: none;
+  }
+
+  /* ---------- KONFETİ TUVALİ ---------- */
+  #konfetiCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 50;
+  }
+
+  /* ---------- TARAYICI OTOMATİK OYNATMA İZNİ KATMANI ----------
+     Tarayıcı ilk açılışta sesli video/ses oynatmayı engellerse görünür;
+     tek tıklamayla tam ekran video ve otomatik seslendirmeler başlar. */
+  #otomatikBaslatPerde {
+    position: fixed; inset: 0; z-index: 60;
+    background: radial-gradient(circle, rgba(92,61,36,.96) 0%, rgba(35,22,13,.98) 100%);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 24px; text-align: center; padding: 24px; cursor: pointer;
+  }
+  #otomatikBaslatPerde.acik { display: flex; }
+  #otomatikBaslatPerde h1 {
+    color: #fff8e1; font-size: clamp(28px, 4vw, 56px);
+    text-shadow: 0 4px 14px rgba(0,0,0,.5);
+  }
+  #otomatikBaslatPerde .baslat-cagri {
+    background: #e53935; color: #fff; border: 5px solid #fff8e1;
+    padding: 18px 48px; border-radius: 50px; font-size: clamp(20px, 2.5vw, 34px);
+    font-weight: bold; font-family: inherit; cursor: pointer;
+    box-shadow: 0 10px 26px rgba(0,0,0,.5);
+    animation: nabiz 1.4s ease-in-out infinite;
+  }
+
+  /* ---------- SAHNE GENEL ---------- */
+  .sahne {
+    position: absolute; inset: 0;
+    display: none;
+    background-color: #6b4a2f;
+    background-image: linear-gradient(135deg, #5c3d24 0%, #7d5333 50%, #4b301c 100%);
+    background-size: cover; background-position: center;
+  }
+  .sahne.aktif { display: block; animation: belir .55s ease; }
+  @keyframes belir { from { opacity: 0; } to { opacity: 1; } }
+
+  .sahne-basligi {
+    position: absolute; top: 2%; left: 50%; transform: translateX(-50%);
+    background: rgba(255, 248, 225, .96); color: #7a3e00;
+    padding: 9px 36px; border-radius: 40px; border: 4px solid #e5a33a;
+    font-size: clamp(20px, 2.6vw, 38px); font-weight: bold; white-space: nowrap;
+    box-shadow: 0 6px 16px rgba(0,0,0,.35); z-index: 6;
+  }
+
+  /* Üst açıklama kutusu (minimum satır, ortalı) */
+  .ust-metin {
+    position: absolute; top: 11.8%; left: 50%; transform: translateX(-50%);
+    width: 90%; background: rgba(255, 253, 245, .96); color: #3b2a1a;
+    border: 3px solid #e5a33a; border-radius: 20px;
+    padding: 9px 22px; text-align: center;
+    font-size: clamp(13.5px, 1.32vw, 19.5px); line-height: 1.4;
+    box-shadow: 0 6px 16px rgba(0,0,0,.3); z-index: 5;
+  }
+  .ust-metin p + p { margin-top: 4px; }
+
+  /* Metnin yanındaki Tekrar Dinle butonu */
+  .tekrar-dinle-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    margin-left: 10px; vertical-align: middle;
+    background: #4f9bd9; color: #fff; border: 2px solid #fff;
+    border-radius: 22px; padding: 4px 14px;
+    font-size: clamp(13px, 1.15vw, 17px); font-weight: bold;
+    cursor: pointer; font-family: inherit;
+    box-shadow: 0 3px 8px rgba(0,0,0,.22);
+    transition: background .15s, transform .15s;
+  }
+  .tekrar-dinle-btn:hover { background: #2f7fc0; transform: scale(1.05); }
+  .tekrar-dinle-btn:active { transform: scale(.97); }
+
+  /* ---------- KİLİTLİ / PASİF DURUMLAR ---------- */
+  .buton.pasif, .soru-butonu.pasif {
+    opacity: .42 !important;
+    filter: grayscale(65%) !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    animation: none !important;
+  }
+  .kilitli {
+    pointer-events: none !important;
+    opacity: .62;
+    filter: grayscale(30%);
+    transition: opacity .35s ease, filter .35s ease;
+  }
+
+  /* ---------- DURU KARAKTERİ ---------- */
+  .duru {
+    position: absolute; bottom: 0; left: 2%;
+    height: 72%; max-width: 30%; object-fit: contain; z-index: 3;
+    filter: drop-shadow(0 8px 12px rgba(0,0,0,.4));
+    transition: transform .3s;
+  }
+  .duru.konusuyor { animation: konus .6s ease-in-out infinite alternate; }
+  @keyframes konus { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+
+  /* Duru görseli henüz eklenmemişse yer tutucu */
+  .yer-tutucu {
+    position: absolute; bottom: 2%; left: 2%; width: 24%; height: 68%;
+    border: 4px dashed #fff; border-radius: 20px; color: #fff; background: rgba(0,0,0,.28);
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 18px; padding: 10px; z-index: 3;
+  }
+
+  /* ---------- KONUŞMA BALONU (AÇILIR PENCERE) ---------- */
+  .balon {
+    position: absolute; background: #fffdf5; color: #3b2a1a;
+    border: 4px solid #e5a33a; border-radius: 26px;
+    padding: 22px 26px 20px; font-size: clamp(15px, 1.55vw, 23px); line-height: 1.5;
+    box-shadow: 0 10px 24px rgba(0,0,0,.4); z-index: 4;
+    opacity: 0; transform: scale(.6); transform-origin: left bottom;
+    transition: opacity .45s ease, transform .45s cubic-bezier(.2,1.4,.4,1);
+  }
+  .balon.acik { opacity: 1; transform: scale(1); }
+  .balon::before {
+    content: ""; position: absolute; left: -26px; bottom: 40px;
+    border-width: 14px 26px 14px 0; border-style: solid;
+    border-color: transparent #e5a33a transparent transparent;
+  }
+  .balon p + p { margin-top: 8px; }
+  .balon .isim { font-weight: bold; color: #c46a00; margin-bottom: 6px; font-size: 1.1em; }
+
+  /* ---------- BUTONLAR ---------- */
+  .buton {
+    position: absolute; border: none; cursor: pointer; font-family: inherit;
+    font-size: clamp(17px, 1.85vw, 26px); font-weight: bold; color: #fff;
+    padding: 13px 34px; border-radius: 40px; z-index: 6;
+    box-shadow: 0 6px 0 rgba(0,0,0,.3); transition: transform .15s, filter .15s, opacity .25s;
+  }
+  .buton:hover { transform: translateY(-3px) scale(1.04); filter: brightness(1.1); }
+  .buton:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.3); }
+  .buton-ileri { right: 3%; bottom: 3.5%; background: #43a047; }
+  .buton-geri  { left: 3%;  bottom: 3.5%; background: #ef8a17; }
+  .buton-basla {
+    background: #e53935; font-size: clamp(22px, 2.5vw, 34px); padding: 18px 52px;
+    animation: nabiz 1.4s ease-in-out infinite;
+  }
+  @keyframes nabiz { 50% { transform: scale(1.07); } }
+
+  /* ---------- SAHNE 1 & TAM EKRAN GİRİŞ VİDEOSU ---------- */
+  .video-katmani {
+    position: fixed; inset: 0;
+    width: 100vw; height: 100vh; height: 100dvh;
+    background: #000; z-index: 45;
+    display: none; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .video-katmani.acik { display: flex; }
+  .video-katmani video {
+    width: 100%; height: 100%;
+    max-width: 100vw; max-height: 100vh; max-height: 100dvh;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  /* Mobil cihazlarda ve farklı ekran oranlarında videonun kırpılmadan / bozulmadan tam görünmesi */
+  .video-katmani video.oran-koru {
+    object-fit: contain;
+  }
+  @media (max-width: 900px), (max-height: 540px), (orientation: portrait) {
+    .video-katmani video {
+      object-fit: contain !important;
+      width: 100%;
+      height: auto;
+      max-height: 100dvh;
+    }
+  }
+  #sahne1AnaGorunum {
+    position: absolute; inset: 0;
+    transition: opacity .5s ease;
+  }
+  #sahne1AnaGorunum.gizli { opacity: 0; pointer-events: none; }
+  #sahne1 .balon { left: 30%; top: 20%; width: 48%; }
+  #sahne1 .buton-basla { right: 6%; bottom: 8%; }
+
+  /* ---------- SAHNE 2 ---------- */
+  #sahne2 .balon { left: 27%; top: 22%; width: 33%; }
+  .gorev-panosu {
+    position: absolute; right: 3%; top: 16%; width: 34%;
+    background: #fff8e1; border: 6px solid #8d5524; border-radius: 22px;
+    box-shadow: 0 12px 28px rgba(0,0,0,.45); z-index: 4; overflow: hidden;
+    opacity: 0; transform: translateY(-40px) scale(.85);
+    transition: opacity .5s ease, transform .5s cubic-bezier(.2,1.3,.4,1);
+  }
+  .gorev-panosu.acik { opacity: 1; transform: none; }
+  .pano-baslik {
+    background: #8d5524; color: #fff; text-align: center;
+    padding: 12px; font-size: clamp(19px, 1.9vw, 28px); font-weight: bold;
+  }
+  .gorev-listesi { list-style: none; padding: 16px; }
+  .gorev {
+    display: flex; align-items: center; gap: 12px;
+    background: #fff; border: 3px solid #f0c27a; border-radius: 16px;
+    padding: 12px 14px; margin-bottom: 12px; font-size: clamp(15px, 1.5vw, 22px); color: #4a2f17;
+    opacity: 0; transform: translateX(40px); transition: all .4s ease;
+  }
+  .gorev.goster { opacity: 1; transform: none; }
+  .gorev:last-child { margin-bottom: 0; }
+  .gorev-no {
+    flex-shrink: 0; width: 42px; height: 42px; border-radius: 50%;
+    background: #e5a33a; color: #fff; font-weight: bold; font-size: 22px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ---------- SAHNE 3 ---------- */
+  .yonerge {
+    position: absolute; top: 12%; left: 50%; transform: translateX(-50%);
+    background: #4f9bd9; color: #fff; border-radius: 18px; padding: 8px 26px;
+    font-size: clamp(14.5px, 1.4vw, 20.5px); text-align: center; line-height: 1.38;
+    box-shadow: 0 4px 12px rgba(0,0,0,.3); z-index: 5; width: max-content; max-width: 92%;
+  }
+  .kitaplar {
+    position: absolute; top: 24%; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 3vw; justify-content: center; z-index: 4; width: 92%;
+    transition: opacity .35s ease, filter .35s ease;
+  }
+  .kitap {
+    width: 26%; max-width: 330px; background: rgba(255,253,245,.96);
+    border: 4px solid #f0c27a; border-radius: 18px; padding: 10px; text-align: center;
+    cursor: pointer; box-shadow: 0 8px 18px rgba(0,0,0,.35);
+    transition: transform .3s, box-shadow .3s, opacity .3s, border-color .3s;
+  }
+  .kitap:hover { transform: translateY(-6px); }
+  .kitap img, .kitap .kapak-yok {
+    width: 100%; height: 28vh; object-fit: contain; border-radius: 10px; background: #f3e2c3;
+  }
+  .kapak-yok {
+    display: flex; align-items: center; justify-content: center; color: #8d5524;
+    font-size: 15px; padding: 10px; border: 3px dashed #c99a5b; text-align: center;
+  }
+  .kitap h3 { color: #7a3e00; font-size: clamp(15px, 1.45vw, 21px); margin: 8px 0 4px; }
+  .kitap p  { color: #4a2f17; font-size: clamp(12px, 1.1vw, 16px); line-height: 1.35; }
+  .kitaplar.secim-var .kitap { opacity: .55; }
+  .kitaplar.secim-var .kitap.secili {
+    opacity: 1; transform: translateY(-10px) scale(1.06); border-color: #43a047;
+    box-shadow: 0 0 0 6px rgba(67,160,71,.55), 0 14px 26px rgba(0,0,0,.45);
+  }
+  .aciklama {
+    position: absolute; bottom: 13%; left: 50%; transform: translateX(-50%);
+    width: 88%; background: rgba(255,248,225,.96); color: #4a2f17; text-align: center;
+    border-radius: 16px; padding: 9px 20px; font-size: clamp(13px, 1.3vw, 19px); line-height: 1.4;
+    border: 3px solid #e5a33a; z-index: 4;
+  }
+
+  /* Açılır Pencereler / Perde */
+  .perde {
+    position: absolute; inset: 0; background: rgba(0,0,0,.58); z-index: 25;
+    display: none; align-items: center; justify-content: center;
+  }
+  .perde.acik { display: flex; animation: belir .3s ease; }
+  .tanitim-kutusu {
+    background: #fffdf5; border: 6px solid #43a047; border-radius: 26px;
+    width: min(900px, 88%); padding: 24px; display: flex; gap: 24px; align-items: center;
+    box-shadow: 0 16px 40px rgba(0,0,0,.5); position: relative;
+    animation: buyu .4s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes buyu { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+  .tanitim-kutusu img, .tanitim-kutusu .kapak-yok { width: 36%; height: 48vh; object-fit: contain; border-radius: 14px; }
+  .tanitim-metin { flex: 1; }
+  .tanitim-metin h2 { color: #2e7d32; font-size: clamp(20px, 2.3vw, 32px); margin-bottom: 8px; }
+  .tanitim-metin .konu { color: #c46a00; font-weight: bold; margin-bottom: 10px; font-size: clamp(14px, 1.35vw, 19px); }
+  .tanitim-metin p.yazi { font-size: clamp(15px, 1.55vw, 22px); line-height: 1.5; color: #3b2a1a; }
+  .kapat {
+    position: absolute; top: 10px; right: 14px; background: none; border: none;
+    font-size: 30px; cursor: pointer; color: #8d5524;
+  }
+  .sec-butonu { position: static; margin-top: 16px; background: #43a047; padding: 13px 28px; }
+
+  .duru-kutusu { position: relative; width: min(920px, 88%); height: 70vh; }
+  .duru-kutusu .duru { left: 0; height: 100%; max-width: 38%; }
+  .duru-kutusu .yer-tutucu { left: 0; width: 34%; height: 94%; }
+  .duru-kutusu .balon { left: 39%; top: 15%; width: 60%; opacity: 1; transform: none; }
+  .duru-kutusu .balon .buton { position: static; margin-top: 16px; margin-right: 10px; }
+
+  /* ---------- SAHNE 4: BU BİLGİ DOĞRU MU? ---------- */
+  .sahne4-icerik {
+    position: absolute; top: 30%; left: 50%; transform: translateX(-50%);
+    width: 86%; height: 56%;
+    display: flex; align-items: center; justify-content: space-around; gap: 4vw; z-index: 4;
+  }
+  .secilen-kitap-vitrin {
+    width: 36%; max-width: 340px; background: rgba(255,253,245,.96);
+    border: 5px solid #43a047; border-radius: 22px; padding: 14px; text-align: center;
+    box-shadow: 0 12px 26px rgba(0,0,0,.4);
+  }
+  .secilen-kitap-vitrin .etiket {
+    display: inline-block; background: #43a047; color: #fff; font-weight: bold;
+    padding: 4px 16px; border-radius: 20px; font-size: clamp(13px, 1.2vw, 17px); margin-bottom: 8px;
+  }
+  .secilen-kitap-vitrin img, .secilen-kitap-vitrin .kapak-yok {
+    width: 100%; height: 34vh; object-fit: contain; border-radius: 12px; background: #f3e2c3;
+  }
+  .secilen-kitap-vitrin h3 {
+    color: #7a3e00; font-size: clamp(16px, 1.6vw, 24px); margin-top: 8px;
+  }
+
+  .bilgi-karti-bolumu {
+    width: 52%; display: flex; flex-direction: column; align-items: center; gap: 16px;
+  }
+  .bilgi-karti {
+    width: 100%; background: #fff8e1; border: 5px solid #e5a33a; border-radius: 24px;
+    padding: 24px 28px; text-align: center; position: relative;
+    box-shadow: 0 12px 28px rgba(0,0,0,.4);
+    animation: buyu .5s ease;
+  }
+  .bilgi-karti-baslik {
+    display: inline-block; background: #e5a33a; color: #fff; font-weight: bold;
+    padding: 5px 18px; border-radius: 20px; font-size: clamp(14px, 1.3vw, 19px); margin-bottom: 12px;
+  }
+  .bilgi-karti p {
+    color: #3b2a1a; font-size: clamp(18px, 2vw, 29px); font-weight: bold; line-height: 1.45;
+  }
+  .soru-butonu {
+    width: clamp(78px, 7.5vw, 108px); height: clamp(78px, 7.5vw, 108px);
+    border-radius: 50%; border: 5px solid #fff; background: #e53935; color: #fff;
+    font-size: clamp(42px, 4.4vw, 64px); font-weight: bold; font-family: inherit;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 20px rgba(0,0,0,.45);
+    animation: nabiz 1.3s ease-in-out infinite;
+    transition: transform .2s, background .2s, opacity .25s;
+  }
+  .soru-butonu:hover { background: #c62828; transform: scale(1.12); }
+  .soru-ipucu-yazi {
+    background: rgba(0,0,0,.55); color: #fff; padding: 5px 16px; border-radius: 20px;
+    font-size: clamp(13px, 1.2vw, 17px);
+  }
+
+  /* ---------- SAHNE 5: HANGİ KAYNAK DAHA GÜVENİLİR? ---------- */
+  .odak-karartma {
+    position: absolute; inset: 0; background: rgba(0,0,0,.54);
+    opacity: 0; pointer-events: none; transition: opacity .35s ease; z-index: 5;
+  }
+  #sahne5.kaynak-odak .odak-karartma { opacity: 1; pointer-events: auto; }
+  #sahne5.kaynak-odak .sahne-basligi,
+  #sahne5.kaynak-odak .ust-metin { opacity: .35; transition: opacity .35s; }
+
+  .kaynaklar {
+    position: absolute; top: 26.5%; left: 50%; transform: translateX(-50%);
+    width: 90%; height: 57%;
+    display: flex; align-items: center; justify-content: center; gap: 3.5vw; z-index: 6;
+    pointer-events: none;
+    transition: opacity .35s ease, filter .35s ease;
+  }
+  .kaynaklar.kilitli .kaynak-kart { pointer-events: none !important; }
+  .kaynak-kart {
+    pointer-events: auto;
+    width: 45%; max-height: 100%; background: #fffdf5;
+    border: 5px solid #f0c27a; border-radius: 22px; padding: 14px 18px;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,.38);
+    transition: transform .35s ease, opacity .35s ease, filter .35s ease, border-color .35s ease, box-shadow .35s ease;
+  }
+  .kaynak-kart:hover { transform: translateY(-5px); }
+  .kaynak-baslik {
+    width: 100%; background: #8d5524; color: #fff; text-align: center;
+    padding: 8px 14px; border-radius: 14px; font-weight: bold;
+    font-size: clamp(15px, 1.55vw, 22px);
+  }
+  .kaynak-gorsel-kutu {
+    width: 100%; height: 24vh; border-radius: 14px; overflow: hidden;
+    background: #f3e2c3; border: 3px solid #e0be8b;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .35s ease, border-color .35s ease, box-shadow .35s ease;
+  }
+  .kaynak-gorsel-kutu img {
+    width: 100%; height: 100%; object-fit: contain;
+  }
+  .kaynak-gorsel-yok {
+    color: #8d5524; font-size: clamp(13px, 1.2vw, 17px); text-align: center;
+    padding: 12px; border: 3px dashed #c99a5b; border-radius: 12px; width: 92%; height: 86%;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .kaynak-tanitim {
+    width: 100%; color: #3b2a1a; text-align: center;
+    font-size: clamp(12.5px, 1.15vw, 16.5px); line-height: 1.38;
+    padding: 5px 10px; border-radius: 12px;
+    transition: all .35s ease;
+  }
+
+  /* Tıklanan kaynak belirginleşir, diğer ögeler soluklaşır */
+  #sahne5.kaynak-odak .kaynak-kart.soluk {
+    opacity: .28; transform: scale(.9); filter: grayscale(45%);
+  }
+  #sahne5.kaynak-odak .kaynak-kart.secili-kaynak {
+    transform: scale(1.05); border-color: #43a047;
+    box-shadow: 0 0 0 6px rgba(67,160,71,.55), 0 20px 44px rgba(0,0,0,.65);
+    z-index: 8;
+  }
+  #sahne5.kaynak-odak .kaynak-kart.secili-kaynak .kaynak-baslik {
+    background: #2e7d32;
+  }
+  #sahne5.kaynak-odak .kaynak-kart.secili-kaynak .kaynak-gorsel-kutu {
+    border-color: #43a047; background: #fff;
+    box-shadow: 0 6px 18px rgba(67,160,71,.35);
+  }
+  #sahne5.kaynak-odak .kaynak-kart.secili-kaynak .kaynak-tanitim {
+    font-size: clamp(14.5px, 1.42vw, 20.5px); font-weight: bold;
+    background: #fff8e1; border: 3px solid #e5a33a; padding: 9px 14px;
+  }
+
+  #kaynakSecBtn {
+    bottom: 3%; left: 50%; transform: translateX(-50%);
+    background: #43a047; z-index: 10; display: none; white-space: nowrap;
+  }
+  #kaynakSecBtn:hover { transform: translateX(-50%) translateY(-3px) scale(1.04); }
+
+  /* Geri bildirim kutuları (Sahne 5 & Sahne 6) */
+  .donut-kutusu {
+    background: #fffdf5; border-radius: 28px; padding: 32px 42px;
+    text-align: center; width: min(680px, 88%);
+    box-shadow: 0 18px 44px rgba(0,0,0,.55);
+    animation: buyu .4s cubic-bezier(.2,1.4,.4,1);
+  }
+  .donut-kutusu.dogru { border: 7px solid #43a047; }
+  .donut-kutusu.yanlis { border: 7px solid #ef6c00; }
+  .donut-baslik {
+    font-size: clamp(28px, 3.6vw, 52px); font-weight: bold; margin-bottom: 14px;
+  }
+  .donut-kutusu.dogru .donut-baslik { color: #2e7d32; }
+  .donut-kutusu.yanlis .donut-baslik { color: #e65100; }
+  .donut-aciklama {
+    font-size: clamp(16px, 1.6vw, 23px); color: #4a2f17; margin-bottom: 20px; line-height: 1.45;
+  }
+  .donut-butonlar {
+    display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; margin-top: 10px;
+  }
+  .donut-butonlar .buton { position: static; }
+  .buton-ipucu { background: #8e24aa; }
+  .buton-tekrar { background: #ef6c00; }
+
+  /* ---------- SAHNE 6: KARARIMIZI GEREKÇELENDİRELİM! ---------- */
+  .gerekce-kartlar {
+    position: absolute; top: 30%; left: 50%; transform: translateX(-50%);
+    width: 90%; height: 54%;
+    display: flex; align-items: stretch; justify-content: center; gap: 3.5vw; z-index: 4;
+    transition: opacity .35s ease, filter .35s ease;
+  }
+  .gerekce-kart {
+    width: 45%; background: #fffdf5; border: 5px solid #4f9bd9; border-radius: 26px;
+    padding: 22px 24px; cursor: pointer; display: flex; flex-direction: column;
+    justify-content: space-between; align-items: center; text-align: center;
+    box-shadow: 0 10px 24px rgba(0,0,0,.38);
+    transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+  }
+  .gerekce-kart:hover {
+    transform: translateY(-8px) scale(1.02); border-color: #e5a33a;
+    box-shadow: 0 16px 32px rgba(0,0,0,.45);
+  }
+  .gerekce-simgeler {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    font-size: clamp(30px, 3.2vw, 48px);
+  }
+  .dusunce-rozet {
+    background: #e3f2fd; border: 3px solid #4f9bd9; border-radius: 50%;
+    width: clamp(54px, 5vw, 72px); height: clamp(54px, 5vw, 72px);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .konusma-kutu {
+    position: relative; background: #fff8e1; border: 3px solid #e5a33a;
+    border-radius: 22px; padding: 20px 22px; width: 100%; margin: 12px 0;
+    font-size: clamp(16px, 1.65vw, 24px); font-weight: bold; color: #3b2a1a; line-height: 1.48;
+  }
+  .konusma-kutu::before {
+    content: ""; position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    border-width: 0 16px 18px 16px; border-style: solid;
+    border-color: transparent transparent #e5a33a transparent;
+  }
+  .secenek-etiket {
+    background: #4f9bd9; color: #fff; font-weight: bold;
+    padding: 7px 22px; border-radius: 30px; font-size: clamp(15px, 1.4vw, 20px);
+  }
+
+  /* ---------- SAHNE 7: GÖREVİMİZİ TAMAMLADIK! ---------- */
+  #sahne7 {
+    background-color: #5b3c24;
+  }
+  #sahne7Icerik {
+    position: absolute; inset: 0;
+    transition: opacity .8s ease;
+  }
+  #sahne7Icerik.gizli { opacity: 0; pointer-events: none; }
+
+  /* Sol: Seçilen kitap */
+  .sahne7-sol {
+    position: absolute; left: 2.5%; top: 17%; width: 24%;
+    background: rgba(255,253,245,.96); border: 5px solid #43a047; border-radius: 22px;
+    padding: 14px; text-align: center; box-shadow: 0 12px 26px rgba(0,0,0,.45); z-index: 4;
+  }
+  .sahne7-sol .etiket {
+    display: inline-block; background: #43a047; color: #fff; font-weight: bold;
+    padding: 5px 14px; border-radius: 20px; font-size: clamp(13px, 1.2vw, 17px); margin-bottom: 8px;
+  }
+  .sahne7-sol img, .sahne7-sol .kapak-yok {
+    width: 100%; height: 34vh; object-fit: contain; border-radius: 12px; background: #f3e2c3;
+  }
+  .sahne7-sol h3 {
+    color: #7a3e00; font-size: clamp(15px, 1.45vw, 21px); margin-top: 8px;
+  }
+
+  /* Sağ: Tamamlanan araştırma görevleri */
+  .sahne7-sag {
+    position: absolute; right: 2.5%; top: 17%; width: 27%;
+    background: #fff8e1; border: 6px solid #43a047; border-radius: 22px;
+    box-shadow: 0 12px 28px rgba(0,0,0,.45); z-index: 4; overflow: hidden;
+  }
+  .sahne7-sag .pano-baslik { background: #2e7d32; }
+  .sahne7-sag .gorev { opacity: 1; transform: none; border-color: #81c784; }
+  .onay-isareti {
+    flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%;
+    background: #43a047; color: #fff; font-weight: bold; font-size: 23px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 8px rgba(67,160,71,.45);
+  }
+
+  /* Orta: Duru ve başının üstündeki konuşma balonu */
+  .sahne7-orta {
+    position: absolute; left: 28%; width: 42%; top: 12%; bottom: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    z-index: 5;
+  }
+  .balon-ust {
+    position: relative; width: 100%; background: #fffdf5; color: #3b2a1a;
+    border: 4px solid #e5a33a; border-radius: 24px;
+    padding: 14px 20px; font-size: clamp(13px, 1.25vw, 18px); line-height: 1.42;
+    box-shadow: 0 10px 24px rgba(0,0,0,.42); margin-bottom: 18px;
+  }
+  .balon-ust p + p { margin-top: 6px; }
+  .balon-ust .isim { font-weight: bold; color: #c46a00; margin-bottom: 4px; }
+  .balon-ust::after {
+    content: ""; position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%);
+    border-width: 20px 16px 0 16px; border-style: solid;
+    border-color: #e5a33a transparent transparent transparent;
+  }
+  .duru-merkez {
+    height: 44vh; width: 100%; display: flex; justify-content: center; align-items: flex-end;
+  }
+  .duru-merkez .duru {
+    position: relative; left: auto; bottom: auto; height: 100%; max-width: 90%;
+  }
+  .duru-merkez .yer-tutucu {
+    position: relative; left: auto; bottom: auto; width: 65%; height: 95%;
+  }
+
+  /* Sahne 7 Kapanış Ekranı (Ses bittikten sonra) */
+  #sahne7Kapanis {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity .9s ease; z-index: 8;
+  }
+  #sahne7Kapanis.acik { opacity: 1; pointer-events: auto; }
+  .final-slogan {
+    background: rgba(255, 248, 225, .96); color: #7a3e00;
+    border: 7px solid #e5a33a; border-radius: 32px;
+    padding: 36px 50px; width: min(980px, 88%); text-align: center;
+    font-size: clamp(24px, 3.2vw, 48px); font-weight: bold; line-height: 1.38;
+    box-shadow: 0 18px 46px rgba(0,0,0,.55);
+    animation: buyu .6s cubic-bezier(.2,1.4,.4,1);
+  }
+  #yenidenBaslaBtn {
+    position: absolute; bottom: 5%; left: 50%; transform: translateX(-50%);
+    background: #e53935; font-size: clamp(20px, 2.2vw, 32px); padding: 16px 48px;
+  }
+  #yenidenBaslaBtn:hover { transform: translateX(-50%) translateY(-3px) scale(1.05); }
+
+  /* Sahne göstergesi (noktalar) */
+  .gosterge { position: fixed; top: 12px; right: 16px; display: flex; gap: 8px; z-index: 20; }
+  .gosterge span { width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.45); border: 2px solid #fff; }
+  .gosterge span.aktif { background: #e5a33a; }
+
+  /* ---------- MOBİL VE TABLET UYUMLULUK (RESPONSIVE TASARIM) ---------- */
+  @media (max-width: 900px) {
+    html, body { height: 100dvh; }
+    .sahne.aktif {
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+      padding: 42px 12px 92px; gap: 12px;
+    }
+    .sahne-basligi {
+      position: relative; top: auto; left: auto; transform: none;
+      white-space: normal; text-align: center; max-width: 96%;
+      padding: 8px 20px; font-size: clamp(18px, 5vw, 26px); flex-shrink: 0;
+    }
+    .ust-metin, .yonerge, .aciklama {
+      position: relative; top: auto; bottom: auto; left: auto; transform: none;
+      width: 96%; max-width: 96%; font-size: 14.5px; padding: 10px 14px; flex-shrink: 0;
+    }
+    .balon::before { display: none; }
+
+    /* Sahne 1 Mobil */
+    #sahne1AnaGorunum {
+      position: relative; inset: auto; width: 100%;
+      display: flex; flex-direction: column; align-items: center; gap: 12px;
+    }
+    #sahne1 .balon {
+      position: relative; left: auto; top: auto; width: 96%;
+      padding: 16px 18px; font-size: 15px; order: 2;
+    }
+    #sahne1AnaGorunum > .duru, #sahne1AnaGorunum > .yer-tutucu {
+      position: relative; left: auto; bottom: auto;
+      height: 26vh; width: auto; max-width: 55%; order: 3;
+    }
+    #sahne1 .buton-basla {
+      position: relative; right: auto; bottom: auto;
+      font-size: 20px; padding: 14px 38px; order: 4;
+    }
+
+    /* Sahne 2 Mobil */
+    #sahne2 .balon {
+      position: relative; left: auto; top: auto; width: 96%;
+      padding: 16px 18px; font-size: 15px;
+    }
+    #sahne2 > .duru, #sahne2 > .yer-tutucu {
+      position: relative; left: auto; bottom: auto;
+      height: 22vh; width: auto; max-width: 50%;
+    }
+    .gorev-panosu {
+      position: relative; right: auto; top: auto; width: 96%; flex-shrink: 0;
+    }
+
+    /* Sahne 3 Mobil */
+    .kitaplar {
+      position: relative; top: auto; left: auto; transform: none;
+      flex-wrap: wrap; width: 98%; gap: 12px; flex-shrink: 0;
+    }
+    .kitap { width: 46%; min-width: 145px; }
+    .kitap img, .kitap .kapak-yok { height: 22vh; }
+    .tanitim-kutusu {
+      flex-direction: column; max-height: 90dvh; overflow-y: auto;
+      padding: 18px; gap: 12px; width: 94%;
+    }
+    .tanitim-kutusu img, .tanitim-kutusu .kapak-yok { width: 55%; height: 26vh; }
+    .duru-kutusu {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: auto; max-height: 90dvh; width: 94%; gap: 10px;
+    }
+    .duru-kutusu .duru, .duru-kutusu .yer-tutucu {
+      position: relative; left: auto; bottom: auto; height: 24vh; max-width: 50%; order: 2;
+    }
+    .duru-kutusu .balon {
+      position: relative; left: auto; top: auto; width: 100%; padding: 16px; order: 1;
+    }
+
+    /* Sahne 4 Mobil */
+    .sahne4-icerik {
+      position: relative; top: auto; left: auto; transform: none;
+      width: 96%; height: auto; flex-direction: column; gap: 14px; flex-shrink: 0;
+    }
+    .secilen-kitap-vitrin, .bilgi-karti-bolumu { width: 96%; max-width: 360px; }
+    .secilen-kitap-vitrin img, .secilen-kitap-vitrin .kapak-yok { height: 24vh; }
+
+    /* Sahne 5 Mobil */
+    .kaynaklar {
+      position: relative; top: auto; left: auto; transform: none;
+      width: 96%; height: auto; flex-direction: column; gap: 14px; flex-shrink: 0;
+    }
+    .kaynak-kart { width: 100%; }
+    .kaynak-gorsel-kutu { height: auto; aspect-ratio: 16 / 9; max-height: 26vh; }
+    #sahne5.kaynak-odak .kaynak-kart.secili-kaynak { transform: scale(1.01); }
+    #kaynakSecBtn {
+      position: fixed; bottom: 56px; left: 50%; transform: translateX(-50%);
+      font-size: 16px; padding: 11px 24px; z-index: 24;
+    }
+
+    /* Sahne 6 Mobil */
+    .gerekce-kartlar {
+      position: relative; top: auto; left: auto; transform: none;
+      width: 96%; height: auto; flex-direction: column; gap: 14px; flex-shrink: 0;
+    }
+    .gerekce-kart { width: 100%; padding: 16px; }
+    .konusma-kutu { font-size: 16px; padding: 14px 16px; }
+
+    /* Sahne 7 Mobil */
+    #sahne7Icerik {
+      position: relative; inset: auto; width: 100%;
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    .sahne7-orta, .sahne7-sol, .sahne7-sag {
+      position: relative; left: auto; right: auto; top: auto; bottom: auto;
+      width: 96%; max-width: 420px;
+    }
+    .sahne7-orta { order: 2; }
+    .sahne7-sol  { order: 3; }
+    .sahne7-sag  { order: 4; }
+    .duru-merkez { height: 24vh; }
+    .sahne7-sol img, .sahne7-sol .kapak-yok { height: 24vh; }
+    #sahne7Kapanis { position: fixed; inset: 0; padding: 20px; }
+    .final-slogan { padding: 24px 20px; font-size: clamp(20px, 5.5vw, 32px); }
+
+    /* Mobil Gezinme Butonları */
+    .buton-geri, .buton-ileri {
+      position: fixed; bottom: 10px; padding: 10px 20px; font-size: 15px; z-index: 22;
+    }
+    #duruPerde3 .buton-ileri,
+    #sahne5DogruPerde .buton-ileri,
+    #sahne6DogruPerde .buton-ileri {
+      position: static;
+    }
+  }
+
+  @media (max-width: 460px) {
+    .kitap { width: 92%; max-width: 280px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- =====================================================================
+     KLASÖR VE DOSYA YAPISI REHBERİ
+     videolar/ klasörüne eklenecek video:
+       - sahne1_giris.mp4     (Sahne 1 başında tam ekran oynatılan giriş videosu)
+
+     görseller/ klasörüne eklenecek görseller:
+       - kutuphane.png        (Sahne 1–6 arka plan görseli)
+       - duru.png             (Duru karakteri görseli)
+       - kitap1.png           (Doğa İçin Geri Dönüşüm kapak görseli)
+       - kitap2.png           (Kaçak Tohum Tanesi kapak görseli)
+       - kitap3.png           (Yaşlı Yel Değirmeni kapak görseli)
+       - kaynak_a.png         (Sahne 5 - A: Kütüphane ödünç alma kayıtları görseli)
+       - kaynak_b.png         (Sahne 5 - B: Kaynağı belirtilmeyen paylaşım görseli)
+       - sahne7_arkaplan.png  (Sahne 7 - Renkli kitaplar ve kütüphane görseli)
+
+     sesler/ klasörüne eklenecek sesler:
+       - sahne1_duru.mp3       (Sahne 1 Duru karşılama konuşması)
+       - sahne2_duru.mp3       (Sahne 2 Duru görev açıklaması)
+       - sahne3_yonerge.mp3    (Sahne 3 açılış yönerge seslendirmesi)
+       - sahne3_duru_secim.mp3 (Sahne 3 kitap seçimi sonrası Duru konuşması)
+       - sahne4_anlatim.mp3    (Sahne 4 üstteki metnin otomatik seslendirmesi)
+       - sahne5_yonerge.mp3    (Sahne 5 üstteki metnin otomatik seslendirmesi)
+       - sahne5_dogru.mp3      (Sahne 5 doğru kaynak seçimi sesi)
+       - sahne5_yanlis1.mp3    (Sahne 5 yanlış seçim 1. ses)
+       - sahne5_yanlis2.mp3    (Sahne 5 yanlış seçim 1. sesten sonra çalan 2. ses)
+       - sahne5_ipucu_duru.mp3 (Sahne 5 İpucu butonunda Duru'nun konuşması)
+       - sahne6_yonerge.mp3    (Sahne 6 üstteki metnin otomatik seslendirmesi)
+       - sahne6_dogru.mp3      (Sahne 6 HARİKA! doğru seçim sesi)
+       - sahne6_yanlis1.mp3    (Sahne 6 YENİDEN DENE! 1. ses)
+       - sahne6_yanlis2.mp3    (Sahne 6 1. sesten sonra çalan 2. ses)
+       - sahne7_duru.mp3       (Sahne 7 Duru'nun kapanış konuşması)
+     ===================================================================== -->
+
+<canvas id="konfetiCanvas"></canvas>
+
+<!-- Tarayıcı otomatik ses/video oynatmayı ilk tıklamaya kadar engellerse gösterilir -->
+<div id="otomatikBaslatPerde" onclick="ilkEtkilesimiBaslat()">
+  <h1>📚 Kayıp Kitabın İzinde</h1>
+  <button class="baslat-cagri" type="button">▶ Simülasyonu Başlat</button>
+</div>
+
+<div class="gosterge" id="gosterge"></div>
+
+<!-- ============================ SAHNE 1 ============================ -->
+<section class="sahne" id="sahne1">
+  <img class="arka-plan" data-src="görseller/kutuphane.png" alt="" hidden>
+
+  <!-- 1. AŞAMA: TAM EKRAN GİRİŞ VİDEOSU (Video bitmeden yeni görünüme geçmez) -->
+  <div class="video-katmani" id="sahne1VideoKatmani" oncontextmenu="return false;">
+    <video id="girisVideo" src="videolar/sahne1_giris.mp4" playsinline webkit-playsinline preload="auto" disablePictureInPicture controlsList="nodownload nofullscreen noremoteplayback"></video>
+  </div>
+
+  <!-- 2. AŞAMA: KÜTÜPHANE ORTAMI VE DURU -->
+  <div id="sahne1AnaGorunum">
+    <h1 class="sahne-basligi">Kayıp Kitabın İzinde</h1>
+
+    <img class="duru" src="görseller/duru.png" alt="Duru" onerror="yerTutucu(this)">
+
+    <div class="balon" id="sahne1Balon">
+      <div class="isim">Duru</div>
+      <p>Merhaba! Kütüphanemize hoş geldiniz.</p>
+      <p>Bugün Kitap Tanıtım Günü için birlikte çalışacağız. Önce ilgimizi çeken bir kitap seçeceğiz. Ardından seçtiğimiz kitapla ilgili bir bilgiyi araştırarak doğru olup olmadığını anlamaya çalışacağız.</p>
+      <p>Hazırsak araştırmamıza başlayalım! <button class="tekrar-dinle-btn" type="button" onclick="sahne1Seslendir()">🔄 Tekrar Dinle</button></p>
+    </div>
+
+    <button class="buton buton-basla pasif" id="baslaBtn" disabled onclick="sahneyeGit(2)">Başlayalım ▶</button>
+  </div>
+
+  <audio id="ses1" src="sesler/sahne1_duru.mp3" preload="auto"></audio>
+</section>
+
+<!-- ============================ SAHNE 2 ============================ -->
+<section class="sahne" id="sahne2">
+  <img class="arka-plan" data-src="görseller/kutuphane.png" alt="" hidden>
+
+  <h1 class="sahne-basligi">Araştırma Görevimiz</h1>
+
+  <img class="duru" src="görseller/duru.png" alt="Duru" onerror="yerTutucu(this)">
+
+  <div class="balon" id="sahne2Balon">
+    <div class="isim">Duru</div>
+    <p>Araştırmamızda üç görevimiz var. Önce kitapları inceleyip ilgimizi çeken kitabı seçeceğiz. Sonra seçtiğimiz kitapla ilgili bir bilgiyi araştıracağız. Son olarak da hangi bilgi kaynağına güvenebileceğimizi belirleyip kararımızı açıklayacağız. <button class="tekrar-dinle-btn" type="button" onclick="sahne2Seslendir()">🔄 Tekrar Dinle</button></p>
+  </div>
+
+  <div class="gorev-panosu" id="sahne2Pano">
+    <div class="pano-baslik">📋 Görev Panosu</div>
+    <ul class="gorev-listesi">
+      <li class="gorev"><span class="gorev-no">1</span> Kitapları inceleyelim.</li>
+      <li class="gorev"><span class="gorev-no">2</span> Seçtiğimiz kitapla ilgili bir bilgiyi araştıralım.</li>
+      <li class="gorev"><span class="gorev-no">3</span> Bilgi kaynaklarını karşılaştıralım.</li>
+    </ul>
+  </div>
+
+  <audio id="ses2" src="sesler/sahne2_duru.mp3" preload="auto"></audio>
+
+  <button class="buton buton-geri" onclick="sahneyeGit(1)">◀ Geri</button>
+  <button class="buton buton-ileri pasif" id="ileri2" disabled onclick="sahneyeGit(3)">Devam Et ▶</button>
+</section>
+
+<!-- ============================ SAHNE 3 ============================ -->
+<section class="sahne" id="sahne3">
+  <img class="arka-plan" data-src="görseller/kutuphane.png" alt="" hidden>
+
+  <h1 class="sahne-basligi">Kitabımızı Seçelim</h1>
+
+  <div class="yonerge">
+    Kitapları inceleyelim ve okumak istediğimiz kitabı seçelim.<br>
+    <b>Bakalım, hangi kitabı okumak istiyoruz?</b>
+  </div>
+
+  <div class="kitaplar kilitli" id="kitaplar">
+    <div class="kitap" data-no="1" onclick="kitapAc(1)">
+      <img src="görseller/kitap1.png" alt="Doğa İçin Geri Dönüşüm kapağı" onerror="kapakYok(this)">
+      <h3>Doğa İçin Geri Dönüşüm</h3>
+      <p>Çöpe giden şişeler ve kâğıtlar yeniden hayat bulabilir mi?</p>
+    </div>
+    <div class="kitap" data-no="2" onclick="kitapAc(2)">
+      <img src="görseller/kitap2.png" alt="Kaçak Tohum Tanesi kapağı" onerror="kapakYok(this)">
+      <h3>Kaçak Tohum Tanesi</h3>
+      <p>Rüzgârla kaçan küçük bir tohumun büyük yolculuğu.</p>
+    </div>
+    <div class="kitap" data-no="3" onclick="kitapAc(3)">
+      <img src="görseller/kitap3.png" alt="Yaşlı Yel Değirmeni kapağı" onerror="kapakYok(this)">
+      <h3>Yaşlı Yel Değirmeni</h3>
+      <p>Köyün tepesindeki değirmenin anlatacak çok anısı var.</p>
+    </div>
+  </div>
+
+  <div class="aciklama">
+    Birbirinden güzel üç kitap hazırladık. Kitapların kapaklarını ve tanıtım yazılarını dikkatlice inceleyelim.
+    Kitapların konularını karşılaştıralım ve ilgimizi en çok çeken kitabı seçelim.
+    <button class="tekrar-dinle-btn" type="button" onclick="sahne3YonergeSeslendir()">🔄 Tekrar Dinle</button>
+  </div>
+
+  <!-- Büyütülmüş tanıtım penceresi -->
+  <div class="perde" id="tanitimPerde">
+    <div class="tanitim-kutusu">
+      <button class="kapat" onclick="kitapKapat()" title="Kapat">✖</button>
+      <img id="tanitimKapak" src="" alt="">
+      <div class="tanitim-metin">
+        <h2 id="tanitimBaslik"></h2>
+        <div class="konu" id="tanitimKonu"></div>
+        <p class="yazi" id="tanitimYazi"></p>
+        <button class="buton sec-butonu" onclick="kitabiSec()">✔ BU KİTABI SEÇİYORUM</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Duru'nun seçim sonrası penceresi -->
+  <div class="perde" id="duruPerde3">
+    <div class="duru-kutusu">
+      <img class="duru" src="görseller/duru.png" alt="Duru" onerror="yerTutucu(this)">
+      <div class="balon">
+        <div class="isim">Duru</div>
+        <p>Güzel bir seçim yaptık! Şimdi seçtiğimiz kitapla ilgili küçük bir araştırmaya başlayalım. <button class="tekrar-dinle-btn" type="button" onclick="sahne3SecimSeslendir()">🔄 Tekrar Dinle</button></p>
+        <button class="buton buton-ileri pasif" id="duru3DevamBtn" disabled onclick="sahneyeGit(4)">Devam Et ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <audio id="ses3yonerge" src="sesler/sahne3_yonerge.mp3" preload="auto"></audio>
+  <audio id="ses3secim" src="sesler/sahne3_duru_secim.mp3" preload="auto"></audio>
+
+  <button class="buton buton-geri" onclick="sahneyeGit(2)">◀ Geri</button>
+  <button class="buton buton-ileri pasif" id="ileri3" style="display:none" disabled onclick="sahneyeGit(4)">Devam Et ▶</button>
+</section>
+
+<!-- ============================ SAHNE 4 ============================ -->
+<section class="sahne" id="sahne4">
+  <img class="arka-plan" data-src="görseller/kutuphane.png" alt="" hidden>
+
+  <h1 class="sahne-basligi">BU BİLGİ DOĞRU MU?</h1>
+
+  <!-- Üstteki ortalı metin (sahne açılınca otomatik seslendirilir) -->
+  <div class="ust-metin">
+    <p>Seçtiğimiz kitapla ilgili bir bilgi duydum. Bu kitabın okul kütüphanemizde en çok ödünç alınan kitap olduğunu söylüyorlar.</p>
+    <p>Peki, bu bilginin doğru olup olmadığını nasıl anlayabiliriz? Duyduğumuz her bilgiye hemen inanmalı mıyız, yoksa araştırmalı mıyız?</p>
+    <p><b>Haydi, birlikte inceleyelim!</b> <button class="tekrar-dinle-btn" type="button" onclick="sahne4Seslendir()">🔄 Tekrar Dinle</button></p>
+  </div>
+
+  <div class="sahne4-icerik">
+    <!-- Sol: Seçilen kitap kapağı -->
+    <div class="secilen-kitap-vitrin">
+      <span class="etiket">📖 Seçtiğimiz Kitap</span>
+      <div id="sahne4KitapKapak"></div>
+      <h3 id="sahne4KitapAd"></h3>
+    </div>
+
+    <!-- Sağ: Bilgi kartı ve altında soru işareti simgesi/butonu -->
+    <div class="bilgi-karti-bolumu">
+      <div class="bilgi-karti">
+        <span class="bilgi-karti-baslik">📢 Duyduğumuz Bilgi</span>
+        <p>“Seçtiğimiz kitap, okul kütüphanemizde en çok ödünç alınan kitaptır.”</p>
+      </div>
+      <button class="soru-butonu pasif" id="soruButonu" disabled onclick="sahneyeGit(5)" title="Bilgi kaynaklarını incelemek için tıkla">?</button>
+      <div class="soru-ipucu-yazi">Seslendirme bittiğinde soru işaretine tıklayalım!</div>
+    </div>
+  </div>
+
+  <audio id="ses4anlatim" src="sesler/sahne4_anlatim.mp3" preload="auto"></audio>
+
+  <button class="buton buton-geri" onclick="sahneyeGit(3)">◀ Geri</button>
+</section>
+
+<!-- ============================ SAHNE 5 ============================ -->
+<section class="sahne" id="sahne5">
+  <img class="arka-plan" data-src="görseller/kutuphane.png" alt="" hidden>
+
+  <h1 class="sahne-basligi">HANGİ KAYNAK DAHA GÜVENİLİR?</h1>
+
+  <!-- Üstteki ortalı yönerge metni -->
+  <div class="ust-metin">
+    <p>İşte karşımızda iki farklı bilgi kaynağı var. Birincisi kütüphanemizin ödünç alma kayıtları, ikincisi ise kimin paylaştığı belli olmayan bir ileti.</p>
+    <p><b>Şimdi bu iki kaynağı dikkatlice inceleyelim. Bilginin doğruluğunu araştırırken hangi kaynağa güvenebiliriz?</b> <button class="tekrar-dinle-btn" type="button" onclick="sahne5YonergeSeslendir()">🔄 Tekrar Dinle</button></p>
+  </div>
+
+  <!-- Kaynak seçildiğinde diğer ögeleri geri planda soluklaştıran katman -->
+  <div class="odak-karartma" onclick="kaynakOdakKaldir()"></div>
+
+  <!-- İki bilgi kaynağı yan yana -->
+  <div class="kaynaklar kilitli" id="kaynaklarKutu">
+    <!-- A) Doğru Kaynak -->
+    <div class="kaynak-kart" id="kaynakA" onclick="kaynakIncele('A')">
+      <div class="kaynak-baslik">A) Kütüphane ödünç alma kayıtları</div>
+      <div class="kaynak-gorsel-kutu">
+        <img src="görseller/kaynak_a.png" alt="Kütüphane ödünç alma kayıtları" onerror="kaynakGorselYok(this)">
+      </div>
+      <div class="kaynak-tanitim">
+        Okul kütüphanesinin resmî ödünç verme listesi ve kayıt sistemi. Hangi kitabın kim tarafından ve kaç kez ödünç alındığı tarihleriyle kayıt altındadır.
+      </div>
+    </div>
+
+    <!-- B) Yanlış Kaynak -->
+    <div class="kaynak-kart" id="kaynakB" onclick="kaynakIncele('B')">
+      <div class="kaynak-baslik">B) Kaynağı belirtilmeyen paylaşım</div>
+      <div class="kaynak-gorsel-kutu">
+        <img src="görseller/kaynak_b.png" alt="Kaynağı belirtilmeyen paylaşım" onerror="kaynakGorselYok(this)">
+      </div>
+      <div class="kaynak-tanitim">
+        Kimin yazdığı ve bilginin nereden alındığı belli olmayan bir paylaşım. Herhangi bir kanıt, tarih veya kütüphane kaydı yer almamaktadır.
+      </div>
+    </div>
+  </div>
+
+  <!-- Kaynak seçildiğinde oluşan buton -->
+  <button class="buton" id="kaynakSecBtn" onclick="kaynagiOnayla()">✔ BU KAYNAĞI SEÇİYORUM</button>
+
+  <!-- Doğru Seçim Penceresi -->
+  <div class="perde" id="sahne5DogruPerde">
+    <div class="donut-kutusu dogru">
+      <div class="donut-baslik">🎉 DOĞRU SEÇİM!</div>
+      <p class="donut-aciklama">Kütüphane ödünç alma kayıtları resmî ve kanıtlanabilir veriler içerdiği için güvenilir bir bilgi kaynağıdır.</p>
+      <div class="donut-butonlar">
+        <button class="buton buton-ileri pasif" id="sahne5DogruDevamBtn" disabled onclick="sahneyeGit(6)">Devam Et ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yanlış Seçim Penceresi -->
+  <div class="perde" id="sahne5YanlisPerde">
+    <div class="donut-kutusu yanlis">
+      <div class="donut-baslik">🤔 YENİDEN DÜŞÜNELİM!</div>
+      <p class="donut-aciklama">Bu paylaşımda bilginin kimden ve nereden alındığı belli değil.</p>
+      <!-- İkinci ses tamamen bittikten sonra görünür -->
+      <div class="donut-butonlar" id="sahne5YanlisButonlar" style="display:none">
+        <button class="buton buton-tekrar" onclick="sahne5Sifirla()">🔄 YENİDEN DENE</button>
+        <button class="buton buton-ipucu" onclick="sahne5IpucuAc()">💡 İPUCU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- İpucu Penceresi (Duru ve konuşma balonu) -->
+  <div class="perde" id="sahne5IpucuPerde">
+    <div class="duru-kutusu">
+      <img class="duru" src="görseller/duru.png" alt="Duru" onerror="yerTutucu(this)">
+      <div class="balon">
+        <div class="isim">Duru'nun İpucu</div>
+        <p>Güvenilir bir bilgi kaynağında bilginin nereden alındığı ve hangi dayanaklara bağlı olduğu anlaşılmalıdır. Bu özellikleri hangi kaynakta görebiliyoruz? <button class="tekrar-dinle-btn" type="button" onclick="sahne5IpucuSeslendir()">🔄 Tekrar Dinle</button></p>
+        <button class="buton buton-tekrar" onclick="sahne5Sifirla()">🔄 YENİDEN DENE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sahne 5 Sesleri -->
+  <audio id="ses5yonerge" src="sesler/sahne5_yonerge.mp3" preload="auto"></audio>
+  <audio id="ses5dogru" src="sesler/sahne5_dogru.mp3" preload="auto"></audio>
+  <audio id="ses5yanlis1" src="sesler/sahne5_yanlis1.mp3" preload="auto"></audio>
+  <audio id="ses5yanlis2" src="sesler/sahne5_yanlis2.mp3" preload="auto"></audio>
+  <audio id="ses5ipucu" src="sesler/sahne5_ipucu_duru.mp3" preload="auto"></audio>
+
+  <button class="buton buton-geri" onclick="sahneyeGit(4)">◀ Geri</button>
+  <button class="buton buton-ileri pasif" id="ileri5" style="display:none" disabled onclick="sahneyeGit(6)">Devam Et ▶</button>
+</section>
+
+<!-- ============================ SAHNE 6 ============================ -->
+<section class="sahne" id="sahne6">
+  <img class="arka-plan" data-src="görseller/kutuphane.png" alt="" hidden>
+
+  <h1 class="sahne-basligi">KARARIMIZI GEREKÇELENDİRELİM!</h1>
+
+  <!-- Üstteki ortalı metin -->
+  <div class="ust-metin">
+    <p>Kaynakları inceledik ve bir seçim yaptık. Şimdi de neden bu kaynağa güvendiğimizi açıklayalım.</p>
+    <p><b>Aşağıdaki ifadelerden hangisi kararımızı doğru biçimde anlatıyor?</b> <button class="tekrar-dinle-btn" type="button" onclick="sahne6YonergeSeslendir()">🔄 Tekrar Dinle</button></p>
+  </div>
+
+  <!-- Konuşma balonları ve düşünme simgeleri içeren açıklama kartları -->
+  <div class="gerekce-kartlar kilitli" id="gerekceKartlar">
+    <div class="gerekce-kart" onclick="gerekceSec('A')">
+      <div class="gerekce-simgeler">
+        <span class="dusunce-rozet" title="Düşünelim">💭</span>
+        <span class="dusunce-rozet" title="Açıklayalım">💬</span>
+      </div>
+      <div class="konusma-kutu">
+        A) Bilginin kaynağı ve dayanağı belli olduğu için bu kaynağa güvenebiliriz.
+      </div>
+      <span class="secenek-etiket">A Seçeneğini Seç</span>
+    </div>
+
+    <div class="gerekce-kart" onclick="gerekceSec('B')">
+      <div class="gerekce-simgeler">
+        <span class="dusunce-rozet" title="Düşünelim">🤔</span>
+        <span class="dusunce-rozet" title="Açıklayalım">💬</span>
+      </div>
+      <div class="konusma-kutu">
+        B) Ağ kaynaklarında yayımlanan bütün bilgiler doğru olduğu için bu kaynağa güvenebiliriz.
+      </div>
+      <span class="secenek-etiket">B Seçeneğini Seç</span>
+    </div>
+  </div>
+
+  <!-- Doğru Gerekçe Penceresi -->
+  <div class="perde" id="sahne6DogruPerde">
+    <div class="donut-kutusu dogru">
+      <div class="donut-baslik">🌟 HARİKA!</div>
+      <p class="donut-aciklama">Kararımızı çok doğru bir gerekçeyle açıkladık!</p>
+      <div class="donut-butonlar">
+        <button class="buton buton-ileri pasif" id="sahne6DogruDevamBtn" disabled onclick="sahneyeGit(7)">Devam Et ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yanlış Gerekçe Penceresi -->
+  <div class="perde" id="sahne6YanlisPerde">
+    <div class="donut-kutusu yanlis">
+      <div class="donut-baslik">🔄 YENİDEN DENE!</div>
+      <p class="donut-aciklama">Genel ağda yer alan her bilgi doğru olmayabilir. Tekrar düşünelim!</p>
+      <div class="donut-butonlar" id="sahne6YanlisButonlar" style="display:none">
+        <button class="buton buton-tekrar" onclick="sahne6Sifirla()">🔄 YENİDEN DENE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sahne 6 Sesleri -->
+  <audio id="ses6yonerge" src="sesler/sahne6_yonerge.mp3" preload="auto"></audio>
+  <audio id="ses6dogru" src="sesler/sahne6_dogru.mp3" preload="auto"></audio>
+  <audio id="ses6yanlis1" src="sesler/sahne6_yanlis1.mp3" preload="auto"></audio>
+  <audio id="ses6yanlis2" src="sesler/sahne6_yanlis2.mp3" preload="auto"></audio>
+
+  <button class="buton buton-geri" onclick="sahneyeGit(5)">◀ Geri</button>
+  <button class="buton buton-ileri pasif" id="ileri6" style="display:none" disabled onclick="sahneyeGit(7)">Devam Et ▶</button>
+</section>
+
+<!-- ============================ SAHNE 7 ============================ -->
+<section class="sahne" id="sahne7">
+  <img class="arka-plan" data-src="görseller/sahne7_arkaplan.png" data-yedek="görseller/kutuphane.png" alt="" hidden>
+
+  <!-- 1. AŞAMA: Kitap (sol), Duru ve konuşma balonu (orta), Tamamlanan görevler (sağ) -->
+  <div id="sahne7Icerik">
+    <h1 class="sahne-basligi">GÖREVİMİZİ TAMAMLADIK!</h1>
+
+    <!-- Sol: Sahne 3'te seçilen kitap -->
+    <div class="sahne7-sol">
+      <span class="etiket">📖 Seçtiğimiz Kitap</span>
+      <div id="sahne7KitapKapak"></div>
+      <h3 id="sahne7KitapAd"></h3>
+    </div>
+
+    <!-- Orta: Duru ve başının üstündeki konuşma balonu -->
+    <div class="sahne7-orta">
+      <div class="balon-ust">
+        <div class="isim">Duru <button class="tekrar-dinle-btn" type="button" onclick="sahne7SesiBaslat()">🔄 Tekrar Dinle</button></div>
+        <p>Harika bir iş çıkardık!</p>
+        <p>Önce ilgimizi çeken kitabı seçtik. Sonra kitapla ilgili bir bilgiyi araştırdık ve farklı bilgi kaynaklarını karşılaştırdık. Son olarak kararımızı gerekçelendirdik.</p>
+        <p>Unutmayalım, doğru bilgiye ulaşmak için merak etmeli, araştırmalı, karşılaştırmalı ve sorgulamalıyız.</p>
+        <p><b>Kitap Tanıtım Günü'nde görüşmek üzere!</b></p>
+      </div>
+      <div class="duru-merkez">
+        <img class="duru" src="görseller/duru.png" alt="Duru" onerror="yerTutucu(this)">
+      </div>
+    </div>
+
+    <!-- Sağ: Araştırma görevleri ve üç onay işareti -->
+    <div class="sahne7-sag">
+      <div class="pano-baslik">📋 Araştırma Görevlerimiz</div>
+      <ul class="gorev-listesi">
+        <li class="gorev"><span class="onay-isareti">✔</span> Kitapları inceleyelim.</li>
+        <li class="gorev"><span class="onay-isareti">✔</span> Seçtiğimiz kitapla ilgili bir bilgiyi araştıralım.</li>
+        <li class="gorev"><span class="onay-isareti">✔</span> Bilgi kaynaklarını karşılaştıralım.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 2. AŞAMA: Ses bittikten sonra tam ekran görsel, ortada mesaj ve altta Yeniden Başla -->
+  <div id="sahne7Kapanis">
+    <div class="final-slogan">
+      MERAK EDELİM, OKUYALIM, ARAŞTIRALIM VE SORGULAYALIM.
+    </div>
+    <button class="buton" id="yenidenBaslaBtn" onclick="yenidenBasla()">🔄 YENİDEN BAŞLA</button>
+  </div>
+
+  <audio id="ses7duru" src="sesler/sahne7_duru.mp3" preload="auto"></audio>
+
+  <button class="buton buton-geri" onclick="sahneyeGit(6)">◀ Geri</button>
+</section>
+
+<script>
+  const TOPLAM_SAHNE = 7;
+  let aktifSahne = 1;
+  let videoIzlenmis = false;
+  let sahne5Tamamlandi = false;
+  let sahne6Tamamlandi = false;
+  let bekleyenBaslatFonksiyonu = null;
+  let sahneZamanlayicilari = [];
+  let sesZamanlayicilari = [];
+
+  function sahneZamanlayicisiEkle(fn, sure) {
+    const id = setTimeout(fn, sure);
+    sahneZamanlayicilari.push(id);
+    return id;
+  }
+
+  function sahneZamanlayicilariniTemizle() {
+    sahneZamanlayicilari.forEach(id => clearTimeout(id));
+    sahneZamanlayicilari = [];
+  }
+
+  function sesZamanlayicisiEkle(fn, sure) {
+    const id = setTimeout(fn, sure);
+    sesZamanlayicilari.push(id);
+    return id;
+  }
+
+  function sesZamanlayicilariniTemizle() {
+    sesZamanlayicilari.forEach(id => clearTimeout(id));
+    sesZamanlayicilari = [];
+  }
+
+  // Buton ve etkileşim alanı kilitleme yardımcıları
+  function butonPasifYap(id, pasifMi) {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.disabled = pasifMi;
+    btn.classList.toggle('pasif', pasifMi);
+  }
+
+  function alanKilitliYap(id, kilitliMi) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.toggle('kilitli', kilitliMi);
+  }
+
+  // Tarayıcı ilk açılışta otomatik ses/video oynatmayı engellerse kullanıcı tıklamasıyla devam et
+  function otomatikBaslatIste(devamFn) {
+    bekleyenBaslatFonksiyonu = devamFn;
+    document.getElementById('otomatikBaslatPerde').classList.add('acik');
+  }
+
+  function ilkEtkilesimiBaslat() {
+    document.getElementById('otomatikBaslatPerde').classList.remove('acik');
+    // Mobil tarayıcılarda (iOS Safari / Android) giriş videosu oynarken video sonrası çalacak sesin iznini önceden aç
+    const vid = document.getElementById('girisVideo');
+    const ses1 = document.getElementById('ses1');
+    if (!videoIzlenmis && vid && !vid.error && ses1) {
+      ses1.muted = true;
+      const p = ses1.play();
+      if (p !== undefined) {
+        p.then(() => {
+          ses1.pause();
+          try { ses1.currentTime = 0; } catch (e) {}
+          ses1.muted = false;
+        }).catch(() => { ses1.muted = false; });
+      } else {
+        ses1.muted = false;
+      }
+    }
+    const fn = bekleyenBaslatFonksiyonu;
+    bekleyenBaslatFonksiyonu = null;
+    if (fn) fn();
+  }
+
+  // Giriş videosunun ekran oranına göre bozulmadan / kırpılmadan gösterilmesini sağlar
+  function videoBoyutunuAyarla() {
+    const video = document.getElementById('girisVideo');
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const ekranOrani = window.innerWidth / window.innerHeight;
+    const videoOrani = video.videoWidth / video.videoHeight;
+    const farkOrani = Math.abs(ekranOrani - videoOrani) / videoOrani;
+    const mobilMi = window.innerWidth <= 900 || window.innerHeight <= 540 || ekranOrani < 1;
+    // Mobil cihazlarda veya ekran/video oranı birbirinden farklıysa oran-koru (contain) uygula
+    video.classList.toggle('oran-koru', mobilMi || farkOrani > 0.16);
+  }
+  window.addEventListener('resize', videoBoyutunuAyarla);
+  window.addEventListener('orientationchange', videoBoyutunuAyarla);
+  document.getElementById('girisVideo').addEventListener('loadedmetadata', videoBoyutunuAyarla);
+
+  // Arka plan görsellerini sahnelere uygula
+  document.querySelectorAll('.sahne').forEach(sahne => {
+    const img = sahne.querySelector('.arka-plan');
+    if (!img) return;
+    if (img.dataset.yedek) {
+      sahne.style.backgroundImage = `url("${img.dataset.src}"), url("${img.dataset.yedek}"), linear-gradient(135deg, #5c3d24 0%, #8b5e3c 50%, #4b301c 100%)`;
+    } else {
+      sahne.style.backgroundImage = `url("${img.dataset.src}"), linear-gradient(135deg, #5c3d24 0%, #7d5333 50%, #4b301c 100%)`;
+    }
+  });
+
+  // Görsel yer tutucular
+  function yerTutucu(img) {
+    const kutu = document.createElement('div');
+    kutu.className = 'yer-tutucu';
+    kutu.textContent = 'Duru görseli buraya gelecek (görseller/duru.png)';
+    img.replaceWith(kutu);
+  }
+
+  function kapakYok(img) {
+    const kutu = document.createElement('div');
+    kutu.className = 'kapak-yok';
+    kutu.textContent = 'Kapak görseli buraya gelecek (' + img.getAttribute('src') + ')';
+    img.replaceWith(kutu);
+  }
+
+  function kaynakGorselYok(img) {
+    const kutu = document.createElement('div');
+    kutu.className = 'kaynak-gorsel-yok';
+    kutu.textContent = 'Kaynak görseli buraya gelecek (' + img.getAttribute('src') + ')';
+    img.replaceWith(kutu);
+  }
+
+  // Sahne göstergesi noktaları
+  const gosterge = document.getElementById('gosterge');
+  for (let i = 1; i <= TOPLAM_SAHNE; i++) gosterge.appendChild(document.createElement('span'));
+
+  // ===================== MEDYA VE SES YÖNETİMİ =====================
+  function sesleriDurdur() {
+    sesZamanlayicilariniTemizle();
+    document.querySelectorAll('audio').forEach(a => {
+      a.onended = null;
+      a.onerror = null;
+      a.pause();
+      try { a.currentTime = 0; } catch (e) {}
+    });
+    const vid = document.getElementById('girisVideo');
+    if (vid) {
+      vid.onended = null;
+      vid.onerror = null;
+      vid.pause();
+    }
+    document.querySelectorAll('.duru').forEach(d => d.classList.remove('konusuyor'));
+  }
+
+  /* Bir sesi baştan sona çalar ve TAMAMEN BİTTİĞİNDE bittiginde() fonksiyonunu çağırır.
+     - Ses dosyası henüz klasöre eklenmemişse (dosya yok hatası), test sırasında takılmaması için yedekMs sonunda devam eder.
+     - Tarayıcı otomatik oynatma izni isterse (NotAllowedError), tek tıklamalık başlatma perdesini gösterir. */
+  function tekSesCal(sesId, duruSecici, bittiginde, yedekMs) {
+    const ses = document.getElementById(sesId);
+    if (!ses) {
+      if (bittiginde) sesZamanlayicisiEkle(bittiginde, yedekMs || 1000);
+      return;
+    }
+    const duru = duruSecici ? document.querySelector(duruSecici) : null;
+    let tamamlandi = false;
+    const bitir = () => {
+      if (tamamlandi) return;
+      tamamlandi = true;
+      ses.onended = null;
+      ses.onerror = null;
+      if (duru) duru.classList.remove('konusuyor');
+      if (bittiginde) bittiginde();
+    };
+
+    ses.onended = bitir;
+    ses.onerror = () => {
+      if (bittiginde) sesZamanlayicisiEkle(bitir, yedekMs !== undefined ? yedekMs : 800);
+    };
+    try { ses.currentTime = 0; } catch (e) {}
+
+    const oynat = ses.play();
+    if (oynat !== undefined) {
+      oynat.then(() => {
+        if (duru) duru.classList.add('konusuyor');
+      }).catch(err => {
+        if (err && err.name === 'NotAllowedError') {
+          ses.onended = null;
+          ses.onerror = null;
+          otomatikBaslatIste(() => tekSesCal(sesId, duruSecici, bittiginde, yedekMs));
+        } else {
+          // Dosya henüz eklenmemişse yedek süre sonunda ilerle
+          if (bittiginde) sesZamanlayicisiEkle(bitir, yedekMs !== undefined ? yedekMs : 800);
+        }
+      });
+    }
+  }
+
+  // ===================== KONFETİ EFEKTİ =====================
+  const konfetiCanvas = document.getElementById('konfetiCanvas');
+  const konfetiCtx = konfetiCanvas.getContext('2d');
+  let konfetiParcalari = [];
+  let konfetiAnimId = null;
+
+  function konfetiPatlat() {
+    konfetiCanvas.width = window.innerWidth;
+    konfetiCanvas.height = window.innerHeight;
+    const renkler = ['#e53935', '#43a047', '#1e88e5', '#fdd835', '#fb8c00', '#8e24aa', '#00acc1'];
+    konfetiParcalari = [];
+    for (let i = 0; i < 140; i++) {
+      konfetiParcalari.push({
+        x: konfetiCanvas.width * (0.2 + Math.random() * 0.6),
+        y: konfetiCanvas.height * 0.55,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -Math.random() * 18 - 6,
+        boyut: Math.random() * 10 + 6,
+        renk: renkler[Math.floor(Math.random() * renkler.length)],
+        aci: Math.random() * Math.PI * 2,
+        donus: (Math.random() - 0.5) * 0.25
+      });
+    }
+    if (konfetiAnimId) cancelAnimationFrame(konfetiAnimId);
+    konfetiCiz();
+  }
+
+  function konfetiCiz() {
+    konfetiCtx.clearRect(0, 0, konfetiCanvas.width, konfetiCanvas.height);
+    konfetiParcalari.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.38;
+      p.aci += p.donus;
+      konfetiCtx.save();
+      konfetiCtx.translate(p.x, p.y);
+      konfetiCtx.rotate(p.aci);
+      konfetiCtx.fillStyle = p.renk;
+      konfetiCtx.fillRect(-p.boyut / 2, -p.boyut / 2, p.boyut, p.boyut * 0.6);
+      konfetiCtx.restore();
+    });
+    konfetiParcalari = konfetiParcalari.filter(p => p.y < konfetiCanvas.height + 30);
+    if (konfetiParcalari.length > 0) {
+      konfetiAnimId = requestAnimationFrame(konfetiCiz);
+    } else {
+      konfetiAnimId = null;
+    }
+  }
+
+  function konfetiTemizle() {
+    if (konfetiAnimId) cancelAnimationFrame(konfetiAnimId);
+    konfetiAnimId = null;
+    konfetiParcalari = [];
+    konfetiCtx.clearRect(0, 0, konfetiCanvas.width, konfetiCanvas.height);
+  }
+
+  // ===================== SAHNE 1: VİDEO VE KARŞILAMA =====================
+  function sahne1Baslat() {
+    butonPasifYap('baslaBtn', true);
+    const videoKatmani = document.getElementById('sahne1VideoKatmani');
+    const anaGorunum = document.getElementById('sahne1AnaGorunum');
+    const balon = document.getElementById('sahne1Balon');
+    const video = document.getElementById('girisVideo');
+
+    if (videoIzlenmis) {
+      videoKatmani.classList.remove('acik');
+      anaGorunum.classList.remove('gizli');
+      balon.classList.remove('acik');
+      sahneZamanlayicisiEkle(() => balon.classList.add('acik'), 300);
+      sahneZamanlayicisiEkle(() => sahne1Seslendir(), 550);
+      return;
+    }
+
+    // Önce tam ekran video oynatılır; bitmeden kütüphane görünümüne geçmez
+    anaGorunum.classList.add('gizli');
+    balon.classList.remove('acik');
+    videoKatmani.classList.add('acik');
+    videoBoyutunuAyarla();
+
+    let videoGecildi = false;
+    const kütüphaneGorunumuneGec = () => {
+      if (videoGecildi) return;
+      videoGecildi = true;
+      video.onended = null;
+      video.onerror = null;
+      videoIzlenmis = true;
+      videoKatmani.classList.remove('acik');
+      anaGorunum.classList.remove('gizli');
+      sahneZamanlayicisiEkle(() => balon.classList.add('acik'), 300);
+      sahneZamanlayicisiEkle(() => sahne1Seslendir(), 550);
+    };
+
+    // Video dosyası henüz eklenmemişse doğrudan Sahne 1 görünümüne geç
+    if (video.error) {
+      kütüphaneGorunumuneGec();
+      return;
+    }
+
+    video.onended = kütüphaneGorunumuneGec;
+    video.onerror = kütüphaneGorunumuneGec;
+    try { video.currentTime = 0; } catch (e) {}
+
+    const oynat = video.play();
+    if (oynat !== undefined) {
+      oynat.catch(err => {
+        if (err && err.name === 'NotAllowedError') {
+          video.onended = null;
+          video.onerror = null;
+          otomatikBaslatIste(() => sahne1Baslat());
+        } else {
+          kütüphaneGorunumuneGec();
+        }
+      });
+    }
+  }
+
+  function sahne1Seslendir() {
+    sesleriDurdur();
+    butonPasifYap('baslaBtn', true);
+    tekSesCal('ses1', '#sahne1AnaGorunum > .duru', () => {
+      butonPasifYap('baslaBtn', false);
+    }, 1500);
+  }
+
+  // ===================== SAHNE 2: ARAŞTIRMA GÖREVİMİZ =====================
+  function sahne2Seslendir() {
+    sesleriDurdur();
+    butonPasifYap('ileri2', true);
+    tekSesCal('ses2', '#sahne2 > .duru', () => {
+      butonPasifYap('ileri2', false);
+    }, 1500);
+  }
+
+  // ===================== SAHNE 3: KİTAP SEÇİMİ =====================
+  const KITAPLAR = {
+    1: { ad: 'Doğa İçin Geri Dönüşüm', kapak: 'görseller/kitap1.png',
+         konu: 'Konu: Çevre bilinci ve geri dönüşüm',
+         yazi: 'Ece ve arkadaşları, okul bahçesinde biriken çöpleri görünce bir karar alır: Mahallelerini temiz tutacaklar! Geri dönüşüm kutularıyla başlayan bu macerada plastik, kâğıt ve camın nasıl yeniden kullanılabildiğini öğrenecek, doğayı korumanın küçük adımlarla mümkün olduğunu keşfedeceksin.' },
+    2: { ad: 'Kaçak Tohum Tanesi', kapak: 'görseller/kitap2.png',
+         konu: 'Konu: Tohum, doğa ve yaşam',
+         yazi: 'Buğday tarlasındaki minik bir tohum, rüzgârın yardımıyla kaçmaya karar verir. Sevimli korkuluk onu uyarsa da tohum yola çıkar. Toprak, su ve güneşle tanışan bu cesur tohumun yolculuğunda bir tohumun nasıl yeni bir hayata dönüştüğünü öğreneceksin.' },
+    3: { ad: 'Yaşlı Yel Değirmeni', kapak: 'görseller/kitap3.png',
+         konu: 'Konu: Geleneksel yaşam ve kültürel miras',
+         yazi: 'Çiçekli bir tepenin üzerinde yıllardır dönen yaşlı bir yel değirmeni vardır. Değirmen, köye gelen meraklı çocuklara eski zamanları, buğdayın una dönüşmesini ve köy hayatını anlatır. Geçmişten gelen değerlerimizi korumanın neden önemli olduğunu bu sıcak hikâyede bulacaksın.' }
+  };
+  let acikKitap = null;
+  let seciliKitap = null;
+
+  function sahne3YonergeSeslendir() {
+    sesleriDurdur();
+    alanKilitliYap('kitaplar', true);
+    butonPasifYap('ileri3', true);
+    tekSesCal('ses3yonerge', null, () => {
+      alanKilitliYap('kitaplar', false);
+      if (seciliKitap) butonPasifYap('ileri3', false);
+    }, 1500);
+  }
+
+  function sahne3SecimSeslendir() {
+    sesleriDurdur();
+    butonPasifYap('duru3DevamBtn', true);
+    tekSesCal('ses3secim', '#duruPerde3 .duru', () => {
+      butonPasifYap('duru3DevamBtn', false);
+      butonPasifYap('ileri3', false);
+    }, 1500);
+  }
+
+  function kitapAc(no) {
+    if (document.getElementById('kitaplar').classList.contains('kilitli')) return;
+    acikKitap = no;
+    const k = KITAPLAR[no];
+    document.getElementById('kitaplar').classList.add('secim-var');
+    document.querySelectorAll('.kitap').forEach(el => el.classList.toggle('secili', el.dataset.no == no));
+
+    let kapak = document.getElementById('tanitimKapak');
+    if (kapak.tagName !== 'IMG') {
+      const yeni = document.createElement('img');
+      yeni.id = 'tanitimKapak';
+      kapak.replaceWith(yeni);
+      kapak = yeni;
+    }
+    kapak.onerror = () => {
+      kapakYok(kapak);
+      const yedek = document.querySelector('#tanitimPerde .kapak-yok');
+      if (yedek) yedek.id = 'tanitimKapak';
+    };
+    kapak.src = k.kapak;
+    kapak.alt = k.ad;
+    document.getElementById('tanitimBaslik').textContent = k.ad;
+    document.getElementById('tanitimKonu').textContent = k.konu;
+    document.getElementById('tanitimYazi').textContent = k.yazi;
+    document.getElementById('tanitimPerde').classList.add('acik');
+  }
+
+  function kitapKapat() {
+    document.getElementById('tanitimPerde').classList.remove('acik');
+    if (!seciliKitap) {
+      document.getElementById('kitaplar').classList.remove('secim-var');
+      document.querySelectorAll('.kitap').forEach(el => el.classList.remove('secili'));
+    } else {
+      document.querySelectorAll('.kitap').forEach(el => el.classList.toggle('secili', el.dataset.no == seciliKitap));
+    }
+  }
+
+  function kitabiSec() {
+    seciliKitap = acikKitap;
+    document.getElementById('tanitimPerde').classList.remove('acik');
+    document.getElementById('ileri3').style.display = '';
+    butonPasifYap('duru3DevamBtn', true);
+    document.getElementById('duruPerde3').classList.add('acik');
+    sahneZamanlayicisiEkle(() => sahne3SecimSeslendir(), 300);
+  }
+
+  function secilenKitabiGoster(kapakKutuId, adId) {
+    const k = KITAPLAR[seciliKitap || 1];
+    const kutu = document.getElementById(kapakKutuId);
+    kutu.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = k.kapak;
+    img.alt = k.ad;
+    img.onerror = function () { kapakYok(this); };
+    kutu.appendChild(img);
+    document.getElementById(adId).textContent = k.ad;
+  }
+
+  // ===================== SAHNE 4: BU BİLGİ DOĞRU MU? =====================
+  function sahne4Seslendir() {
+    sesleriDurdur();
+    butonPasifYap('soruButonu', true);
+    tekSesCal('ses4anlatim', null, () => {
+      butonPasifYap('soruButonu', false);
+    }, 1500);
+  }
+
+  // ===================== SAHNE 5: BİLGİ KAYNAKLARI =====================
+  let incelenenKaynak = null;
+
+  function sahne5YonergeSeslendir() {
+    sesleriDurdur();
+    kaynakOdakKaldir();
+    alanKilitliYap('kaynaklarKutu', true);
+    butonPasifYap('ileri5', true);
+    tekSesCal('ses5yonerge', null, () => {
+      alanKilitliYap('kaynaklarKutu', false);
+      if (sahne5Tamamlandi) butonPasifYap('ileri5', false);
+    }, 1500);
+  }
+
+  function kaynakIncele(secim) {
+    if (document.getElementById('kaynaklarKutu').classList.contains('kilitli')) return;
+    incelenenKaynak = secim;
+    const sahne5 = document.getElementById('sahne5');
+    const kartA = document.getElementById('kaynakA');
+    const kartB = document.getElementById('kaynakB');
+
+    sahne5.classList.add('kaynak-odak');
+    kartA.classList.toggle('secili-kaynak', secim === 'A');
+    kartA.classList.toggle('soluk', secim !== 'A');
+    kartB.classList.toggle('secili-kaynak', secim === 'B');
+    kartB.classList.toggle('soluk', secim !== 'B');
+
+    document.getElementById('kaynakSecBtn').style.display = 'block';
+  }
+
+  function kaynakOdakKaldir() {
+    incelenenKaynak = null;
+    const sahne5 = document.getElementById('sahne5');
+    sahne5.classList.remove('kaynak-odak');
+    document.getElementById('kaynakA').classList.remove('secili-kaynak', 'soluk');
+    document.getElementById('kaynakB').classList.remove('secili-kaynak', 'soluk');
+    document.getElementById('kaynakSecBtn').style.display = 'none';
+  }
+
+  function kaynagiOnayla() {
+    if (!incelenenKaynak) return;
+    sesleriDurdur();
+
+    if (incelenenKaynak === 'A') {
+      // Doğru seçim: konfeti + DOĞRU SEÇİM! + ses bitene kadar Devam Et pasif
+      sahne5Tamamlandi = true;
+      document.getElementById('ileri5').style.display = '';
+      butonPasifYap('ileri5', true);
+      butonPasifYap('sahne5DogruDevamBtn', true);
+      document.getElementById('sahne5DogruPerde').classList.add('acik');
+      konfetiPatlat();
+      tekSesCal('ses5dogru', null, () => {
+        butonPasifYap('sahne5DogruDevamBtn', false);
+        butonPasifYap('ileri5', false);
+      }, 1500);
+    } else {
+      // Yanlış seçim: YENİDEN DÜŞÜNELİM! + 1. ses -> 2. ses -> bittiğinde butonlar gelir
+      const butonlar = document.getElementById('sahne5YanlisButonlar');
+      butonlar.style.display = 'none';
+      document.getElementById('sahne5YanlisPerde').classList.add('acik');
+
+      tekSesCal('ses5yanlis1', null, () => {
+        tekSesCal('ses5yanlis2', null, () => {
+          butonlar.style.display = 'flex';
+        }, 1200);
+      }, 400);
+    }
+  }
+
+  // YENİDEN DENE: Sahne 5 ilk kez açılmış gibi tekrar açılır ANCAK ses çalmaz ve kaynaklar aktiftir
+  function sahne5Sifirla() {
+    sesleriDurdur();
+    konfetiTemizle();
+    document.getElementById('sahne5DogruPerde').classList.remove('acik');
+    document.getElementById('sahne5YanlisPerde').classList.remove('acik');
+    document.getElementById('sahne5IpucuPerde').classList.remove('acik');
+    kaynakOdakKaldir();
+    alanKilitliYap('kaynaklarKutu', false);
+  }
+
+  function sahne5IpucuAc() {
+    sesleriDurdur();
+    document.getElementById('sahne5YanlisPerde').classList.remove('acik');
+    document.getElementById('sahne5IpucuPerde').classList.add('acik');
+    sahneZamanlayicisiEkle(() => sahne5IpucuSeslendir(), 250);
+  }
+
+  function sahne5IpucuSeslendir() {
+    sesleriDurdur();
+    tekSesCal('ses5ipucu', '#sahne5IpucuPerde .duru', null, 1500);
+  }
+
+  // ===================== SAHNE 6: KARARIMIZI GEREKÇELENDİRELİM =====================
+  function sahne6YonergeSeslendir() {
+    sesleriDurdur();
+    alanKilitliYap('gerekceKartlar', true);
+    butonPasifYap('ileri6', true);
+    tekSesCal('ses6yonerge', null, () => {
+      alanKilitliYap('gerekceKartlar', false);
+      if (sahne6Tamamlandi) butonPasifYap('ileri6', false);
+    }, 1500);
+  }
+
+  function gerekceSec(secim) {
+    if (document.getElementById('gerekceKartlar').classList.contains('kilitli')) return;
+    sesleriDurdur();
+
+    if (secim === 'A') {
+      sahne6Tamamlandi = true;
+      document.getElementById('ileri6').style.display = '';
+      butonPasifYap('ileri6', true);
+      butonPasifYap('sahne6DogruDevamBtn', true);
+      document.getElementById('sahne6DogruPerde').classList.add('acik');
+      konfetiPatlat();
+      tekSesCal('ses6dogru', null, () => {
+        butonPasifYap('sahne6DogruDevamBtn', false);
+        butonPasifYap('ileri6', false);
+      }, 1500);
+    } else {
+      const butonlar = document.getElementById('sahne6YanlisButonlar');
+      butonlar.style.display = 'none';
+      document.getElementById('sahne6YanlisPerde').classList.add('acik');
+
+      tekSesCal('ses6yanlis1', null, () => {
+        tekSesCal('ses6yanlis2', null, () => {
+          butonlar.style.display = 'flex';
+        }, 1200);
+      }, 400);
+    }
+  }
+
+  function sahne6Sifirla() {
+    sesleriDurdur();
+    document.getElementById('sahne6YanlisPerde').classList.remove('acik');
+    alanKilitliYap('gerekceKartlar', false);
+  }
+
+  // ===================== SAHNE 7: GÖREVİMİZİ TAMAMLADIK =====================
+  function sahne7SesiBaslat() {
+    sesleriDurdur();
+    document.getElementById('sahne7Icerik').classList.remove('gizli');
+    document.getElementById('sahne7Kapanis').classList.remove('acik');
+
+    tekSesCal('ses7duru', '#sahne7 .duru', () => {
+      document.getElementById('sahne7Icerik').classList.add('gizli');
+      document.getElementById('sahne7Kapanis').classList.add('acik');
+    }, 6500);
+  }
+
+  function yenidenBasla() {
+    sesleriDurdur();
+    konfetiTemizle();
+    videoIzlenmis = false;
+    sahne5Tamamlandi = false;
+    sahne6Tamamlandi = false;
+    seciliKitap = null;
+    acikKitap = null;
+    incelenenKaynak = null;
+    document.getElementById('kitaplar').classList.remove('secim-var');
+    document.querySelectorAll('.kitap').forEach(el => el.classList.remove('secili'));
+    document.getElementById('ileri3').style.display = 'none';
+    document.getElementById('ileri5').style.display = 'none';
+    document.getElementById('ileri6').style.display = 'none';
+    sahneyeGit(1);
+  }
+
+  // ===================== SAHNELER ARASI GEÇİŞ =====================
+  function sahneyeGit(no) {
+    if (no < 1 || no > TOPLAM_SAHNE) return;
+    sahneZamanlayicilariniTemizle();
+    sesleriDurdur();
+    konfetiTemizle();
+    document.querySelectorAll('.perde').forEach(p => p.classList.remove('acik'));
+
+    document.querySelectorAll('.sahne').forEach(s => s.classList.remove('aktif'));
+    const sahne = document.getElementById('sahne' + no);
+    sahne.classList.add('aktif');
+    aktifSahne = no;
+    gosterge.querySelectorAll('span').forEach((n, i) => n.classList.toggle('aktif', i === no - 1));
+
+    if (no === 1) {
+      sahne1Baslat();
+    } else if (no === 2) {
+      butonPasifYap('ileri2', true);
+      const balon = document.getElementById('sahne2Balon');
+      const pano = document.getElementById('sahne2Pano');
+      balon.classList.remove('acik');
+      pano.classList.remove('acik');
+      pano.querySelectorAll('.gorev').forEach(g => g.classList.remove('goster'));
+
+      sahneZamanlayicisiEkle(() => balon.classList.add('acik'), 300);
+      sahneZamanlayicisiEkle(() => {
+        pano.classList.add('acik');
+        pano.querySelectorAll('.gorev').forEach((g, i) =>
+          sahneZamanlayicisiEkle(() => g.classList.add('goster'), 450 + i * 400));
+      }, 600);
+      sahneZamanlayicisiEkle(() => sahne2Seslendir(), 550);
+    } else if (no === 3) {
+      alanKilitliYap('kitaplar', true);
+      butonPasifYap('ileri3', true);
+      if (seciliKitap) {
+        document.getElementById('kitaplar').classList.add('secim-var');
+        document.querySelectorAll('.kitap').forEach(el => el.classList.toggle('secili', el.dataset.no == seciliKitap));
+      }
+      sahneZamanlayicisiEkle(() => sahne3YonergeSeslendir(), 450);
+    } else if (no === 4) {
+      secilenKitabiGoster('sahne4KitapKapak', 'sahne4KitapAd');
+      butonPasifYap('soruButonu', true);
+      sahneZamanlayicisiEkle(() => sahne4Seslendir(), 450);
+    } else if (no === 5) {
+      kaynakOdakKaldir();
+      alanKilitliYap('kaynaklarKutu', true);
+      butonPasifYap('ileri5', true);
+      sahneZamanlayicisiEkle(() => sahne5YonergeSeslendir(), 450);
+    } else if (no === 6) {
+      alanKilitliYap('gerekceKartlar', true);
+      butonPasifYap('ileri6', true);
+      sahneZamanlayicisiEkle(() => sahne6YonergeSeslendir(), 450);
+    } else if (no === 7) {
+      secilenKitabiGoster('sahne7KitapKapak', 'sahne7KitapAd');
+      document.getElementById('sahne7Icerik').classList.remove('gizli');
+      document.getElementById('sahne7Kapanis').classList.remove('acik');
+      sahneZamanlayicisiEkle(() => sahne7SesiBaslat(), 500);
+    }
+  }
+
+  sahneyeGit(1);
+</script>
+</body>
+</html>
